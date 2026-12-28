@@ -114,7 +114,7 @@ export default function CourseShelf() {
 
       /* cover tilt */
       const box = st.getBoundingClientRect();
-      const cy = box.top + box.height * (W < 768 ? 0.43 : 0.41);
+      const cy = box.top + box.height * (W < 768 ? 0.56 : 0.55);
       const dx = mx - (box.left + W / 2), dy = my - cy;
       const onCover = Math.abs(dx) < 0.55 * d && Math.abs(dy) < 0.55 * H && Math.abs(T - s) < 0.3 && detailRef.current === null;
       const fine = !reduced && mx > 0;
@@ -154,7 +154,7 @@ export default function CourseShelf() {
     const onClick = (e: MouseEvent) => {
       if (justDragged || (e.target as HTMLElement).closest("button, .tape, [data-timeline]")) return;
       const box = st.getBoundingClientRect();
-      const cy = box.top + box.height * (W < 768 ? 0.43 : 0.41);
+      const cy = box.top + box.height * (W < 768 ? 0.56 : 0.55);
       if (Math.abs(e.clientX - box.left - W / 2) < 0.52 * d && Math.abs(e.clientY - cy) < 0.52 * H) setDetail(mod(Math.round(s), N));
     };
     const onDown = (e: PointerEvent) => {
@@ -226,8 +226,18 @@ export default function CourseShelf() {
     <section ref={root} className="shelf-section relative h-svh bg-background" aria-label="الدورات">
       <div ref={stage} className="relative h-full w-full touch-pan-y select-none overflow-hidden">
         <div ref={probe} className="invisible absolute h-[var(--H)] w-0" />
-        <div aria-hidden="true" className="halftone left-[2.4vw] top-[13vh]">تعلّم</div>
-        <div aria-hidden="true" className="halftone right-[2.4vw] top-[9vh]">تطوّر</div>
+        <div aria-hidden="true" className="halftone left-[2.4vw] top-[20vh]">تعلّم</div>
+        <div aria-hidden="true" className="halftone right-[2.4vw] top-[16vh]">تطوّر</div>
+
+        {/* Section headline & description */}
+        <header className="pointer-events-none absolute inset-x-0 top-[clamp(74px,10svh,102px)] z-20 mx-auto max-w-4xl px-6 text-center">
+          <h2 className="font-display text-[clamp(36px,min(5.2vw,6.8vh),68px)] leading-[1.15] text-foreground">
+            اختر منهجك الدراسي
+          </h2>
+          <p className="mx-auto mt-3 max-w-3xl text-[clamp(15px,1.45vw,21px)] leading-relaxed text-foreground/85">
+            شروحاتنا مبنية طبقاً للمناهج الدراسية الليبية والعالمية، بخطواتٍ واضحة تناسب كل مستوى. ونقدّم لك أيضاً حلولاً مفصّلة لأصعب أسئلة الامتحانات النهائية للشهادتين.
+          </p>
+        </header>
 
         <div
           className="pointer-events-none absolute left-1/2 top-[calc(var(--cy)+var(--H)*.47)] h-[calc(var(--H)*.26)] w-[min(96vw,calc(var(--H)*3.6))] -translate-x-1/2"
@@ -268,18 +278,18 @@ export default function CourseShelf() {
         </div>
 
         {/* caption */}
-        <div className="absolute left-1/2 top-[calc(var(--cy)+var(--H)/2+3.4vh)] z-20 grid w-[min(70vw,640px)] -translate-x-1/2 justify-items-center gap-2 text-center" aria-live="polite">
-          <div ref={title} className="mask font-display w-full whitespace-nowrap text-[clamp(28px,min(4.2vw,6.4vh),60px)] leading-[1.25]" />
-          <div ref={motto} className="mask w-full text-[11px] text-muted-foreground" />
-          <i className="h-px w-5 bg-foreground/60" />
-          <div ref={meta} className="mask w-full text-[12px] text-foreground/85" />
+        <div className="absolute left-1/2 top-[calc(var(--cy)+var(--H)/2+2.4vh)] z-20 grid w-[min(74vw,680px)] -translate-x-1/2 justify-items-center gap-1.5 text-center" aria-live="polite">
+          <div ref={title} className="mask font-display w-full whitespace-nowrap text-[clamp(30px,min(4.2vw,6vh),58px)] leading-[1.2]" />
+          <div ref={motto} className="mask w-full text-[clamp(13px,1.05vw,16px)] text-muted-foreground" />
+          <i className="h-px w-6 bg-foreground/60" />
+          <div ref={meta} className="mask w-full text-[clamp(13px,1.1vw,16px)] text-foreground/85" />
         </div>
         {[-1, 1].map((dir) => (
           <button
             key={dir}
             onClick={() => api.current.step(dir)}
             aria-label={dir < 0 ? "الدورة السابقة" : "الدورة التالية"}
-            className={`liquid-glass !absolute z-20 grid h-11 w-11 cursor-pointer place-items-center rounded-full max-md:bottom-[100px] md:top-[calc(var(--cy)+var(--H)/2+3.4vh)] ${dir < 0 ? "left-4 md:left-[calc(50%-min(24vw,330px)-22px)]" : "right-4 md:right-[calc(50%-min(24vw,330px)-22px)]"}`}
+            className={`liquid-glass !absolute z-20 grid h-11 w-11 cursor-pointer place-items-center rounded-full max-md:bottom-[86px] md:top-[calc(var(--cy)+var(--H)/2+2.6vh)] ${dir < 0 ? "left-4 md:left-[calc(50%-min(24vw,330px)-22px)]" : "right-4 md:right-[calc(50%-min(24vw,330px)-22px)]"}`}
           >
             <svg width="24" height="12" viewBox="0 0 24 12" fill="none" stroke="currentColor" strokeWidth="1.2" className={dir > 0 ? "-scale-x-100" : ""}>
               <path d="M6 1L1 6l5 5M1 6h23" />
@@ -290,7 +300,7 @@ export default function CourseShelf() {
         {/* timeline */}
         <div
           data-timeline
-          className="absolute inset-x-4 bottom-7 z-20 h-10 cursor-pointer md:inset-x-9"
+          className="absolute inset-x-4 bottom-5 z-20 h-10 cursor-pointer md:inset-x-9"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             api.current.go(Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * (N - 1)));

@@ -1,322 +1,575 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { LIQUID_GREYSCALE, LIQUID_IMAGES } from "@/media";
+import { useEffect, useRef, useState } from "react";
+import brainSrc from "../../refrences/brain.png";
+import studentSrc from "../../refrences/man-laptop.png";
 
-/* Pass 1: soft discs accumulate into a half-resolution "ripple field" */
-const RIPPLE_VS = `#version 300 es
-layout(location=0) in vec2 corner;
-layout(location=1) in vec4 ripple; // x, y, diameter, strength
-layout(location=2) in float angle;
-uniform vec2 size;
-out vec2 uv; out float amp; out float rot;
+// refrences/brain.png (1100 x 897)
+const BRAIN_RATIO = 897 / 1100;
+// refrences/man-laptop.png (965 x 559, transparent background)
+const STUDENT_W = 965;
+// Cranium center and brain width in man-laptop.png source pixels
+const HEAD = { x: 260, y: 90, w: 164 };
+const MAX_RIPPLES = 160;
+
+type Box = { x: number; y: number; w: number; h: number; a: number };
+type Ripple = { x: number; y: number; born: number; angle: number; size: number; power: number };
+
+const FIELD_VS = `#version 300 es
+layout(location=0) in vec4 a; // x, y, radius, angle
+layout(location=1) in float s; // strength
+uniform vec2 res;
+out vec2 p; out float str;
 void main(){
-  uv = corner; amp = ripple.w; rot = angle;
-  vec2 p = ripple.xy + corner * ripple.z * .5 * 1.12;
-  uv *= 1.12;
-  gl_Position = vec4(p.x/size.x*2.-1., 1.-p.y/size.y*2., 0, 1);
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
+  float k = cos(a.w), n = sin(a.w);
+  p = mat2(k, -n, n, k) * c * 1.14;
+  str = s;
+  vec2 px = a.xy + c * a.z * 1.14;
+  gl_Position = vec4(px.x / res.x * 2. - 1., 1. - px.y / res.y * 2., 0, 1);
 }`;
-const RIPPLE_FS = `#version 300 es
+
+const FIELD_FS = `#version 300 es
 precision highp float;
-in vec2 uv; in float amp; in float rot; out vec4 o;
+in vec2 p; in float str; out vec4 o;
 void main(){
-  float a = atan(uv.y, uv.x) + rot;
-  float r = length(uv) * (1. + .07*sin(3.*a) + .05*sin(5.*a+1.7));
+  float a = atan(p.y, p.x);
+  float r = length(p) * (1. + .07 * sin(3. * a) + .05 * sin(5. * a + 1.7));
   float v = (1. - smoothstep(.5, 1., r)) * mix(.45, 1., smoothstep(0., .55, r));
-  o = vec4(v * amp, 0, 0, 1);
+  o = vec4(v * str, 0, 0, 1);
 }`;
 
-/* Pass 2: displace the images through the field */
 const SCENE_VS = `#version 300 es
-void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0, 1); }`;
+void main(){
+  vec2 c = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(c * 2. - 1., 0, 1);
+}`;
+
 const SCENE_FS = `#version 300 es
 precision highp float;
-uniform sampler2D field, t0, t1, t2;
-uniform vec4 rects[3];
-uniform vec2 res;
-uniform float dpr, scale, grey;
+uniform sampler2D field, brainTex, studentTex;
+uniform vec2 res, view;
+uniform vec4 brainRect, studentRect;
+uniform float brainAlpha, studentAlpha, inside, scale, liquidPower;
 out vec4 o;
-vec3 photo(sampler2D tex, vec4 r, vec2 q, vec3 col){
-  vec2 d = min(q - r.xy, r.xy + r.zw - q);
-  vec2 fw = max(fwidth(q), vec2(1e-4));
-  vec2 e = d / fw + .5;
-  float alpha = clamp(min(e.x, e.y), 0., 1.);
-  vec2 ts = vec2(textureSize(tex, 0));
-  float fit = max(r.z/ts.x, r.w/ts.y);
-  vec2 shown = ts * fit;
-  vec2 uv = (q - r.xy - (r.zw - shown)*.5) / shown;
-  vec3 c = textureGrad(tex, uv, dFdx(q)/shown, dFdy(q)/shown).rgb;
-  c = mix(c, vec3(dot(c, vec3(.2126,.7152,.0722))), grey);
-  return mix(col, c, alpha);
+
+vec4 photo(sampler2D t, vec4 rc, vec2 q, vec2 dx, vec2 dy){
+  vec2 uv = (q - rc.xy) / rc.zw;
+  vec4 c = textureGrad(t, uv, dx / rc.zw, dy / rc.zw);
+  vec2 aa = max(abs(dx) + abs(dy), vec2(1e-4));
+  vec2 e = clamp(min(q - rc.xy, rc.xy + rc.zw - q) / aa + .5, 0., 1.);
+  return c * e.x * e.y;
 }
+
 void main(){
-  vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) / dpr;
-  float v = texture(field, gl_FragCoord.xy / res).r;
-  vec2 q = p + vec2(sin(6.2831853*v), cos(6.2831853*v)) * v * 150. * scale;
-  vec3 col = vec3(0., .1686, .26); // the site navy
-  col = photo(t0, rects[0], q, col);
-  col = photo(t1, rects[1], q, col);
-  col = photo(t2, rects[2], q, col);
-  o = vec4(col, 1);
+  vec3 bg = vec3(0.9333); // #EEEEEE primary background
+  vec2 f = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) / res;
+  vec2 pos = f * view;
+  float v = texture(field, vec2(f.x, 1. - f.y)).r;
+  float t = 6.2831853 * v;
+  // Liquid distortion is strictly multiplied by liquidPower (1 only in slide 2, 0 elsewhere)
+  vec2 q = pos + vec2(sin(t), cos(t)) * v * 150. * scale * liquidPower;
+  vec2 dx = dFdx(q), dy = dFdy(q);
+
+  vec4 s = photo(studentTex, studentRect, q, dx, dy) * studentAlpha;
+  vec4 b = photo(brainTex, brainRect, q, dx, dy) * brainAlpha;
+
+  // Softly fade the far-right table edge if the image ends inside the viewport
+  float rightEdge = view.x - (studentRect.x + studentRect.z) > 2.
+    ? smoothstep(0., 40., studentRect.x + studentRect.z - q.x)
+    : 1.;
+  s *= rightEdge;
+
+  // Composite transparent PNG student over #EEEEEE, then brain over student (normal)
+  vec3 sBg = s.rgb + bg * (1. - s.a);
+  vec3 normalRgb = b.rgb + sBg * (1. - b.a);
+  // Inside the head the brain glows through the dark silhouette like an x-ray (screen blend)
+  vec3 screenRgb = s.rgb + (b.rgb * .92) * (1. - s.rgb);
+  vec3 xrayRgb = mix(b.rgb + bg * (1. - b.a), screenRgb + bg * (1. - max(s.a, b.a)), s.a);
+
+  o = vec4(mix(normalRgb, xrayRgb, inside), 1.);
 }`;
 
-type Ripple = { x: number; y: number; born: number; phase: number };
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (t: number) => t * t * (3 - 2 * t);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+const DISTRACTION_POINTS = [
+  {
+    title: "عشر تبويبات مفتوحة",
+    text: "شرحٌ هنا، وملخّصٌ هناك، وفيديو ثالث يقول العكس — فيضيع وقتك قبل أن تبدأ الفهم.",
+  },
+  {
+    title: "طرق متعارضة",
+    text: "كل مصدر يعرض الفكرة بأسلوبٍ مختلف، فيتشوّش ذهنك وتكثر التساؤلات بدل أن تقلّ.",
+  },
+  {
+    title: "مراجعة بلا خطة",
+    text: "تنتهي ساعات الدراسة وأنت منهك، ولا تعرف ما الذي ثَبُت حقاً في ذهنك.",
+  },
+];
+
+function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
+  const gl = canvas.getContext("webgl2", { alpha: false, premultipliedAlpha: true, antialias: false });
+  if (!gl) return null;
+  if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) return null;
+
+  const program = (vs: string, fs: string) => {
+    const p = gl.createProgram()!;
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, vs],
+      [gl.FRAGMENT_SHADER, fs],
+    ] as const) {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "link");
+    return p;
+  };
+  const field = program(FIELD_VS, FIELD_FS);
+  const scene = program(SCENE_VS, SCENE_FS);
+  const U = (n: string) => gl.getUniformLocation(scene, n);
+
+  const data = new Float32Array(MAX_RIPPLES * 5);
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 20, 0);
+  gl.vertexAttribDivisor(0, 1);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 16);
+  gl.vertexAttribDivisor(1, 1);
+
+  const texture = () => {
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  const textures = images.map((img) => {
+    const t = texture();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    return t;
+  });
+
+  const fieldTex = texture();
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const fbo = gl.createFramebuffer();
+  let fw = 0;
+  let fh = 0;
+
+  return (
+    ripples: Ripple[],
+    now: number,
+    brain: Box,
+    student: Box,
+    inside: number,
+    scale: number,
+    liquidPower: number,
+  ) => {
+    const vw = canvas.clientWidth;
+    const vh = canvas.clientHeight;
+    if (!vw || !vh) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, 3000 / vw);
+    const cw = Math.round(vw * dpr);
+    const ch = Math.round(vh * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    const w = Math.max(1, Math.round(vw / 2));
+    const h = Math.max(1, Math.round(vh / 2));
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    if (w !== fw || h !== fh) {
+      fw = w;
+      fh = h;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.HALF_FLOAT, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
+    }
+
+    // Pass 1: ripple field (viewport-relative coords)
+    let n = 0;
+    if (liquidPower > 0.001) {
+      for (const r of ripples) {
+        const t = (now - r.born) / 1000;
+        if (t < 0) continue;
+        const fade = 1 - ease(clamp((t - 2) / 0.6));
+        data.set(
+          [
+            r.x,
+            r.y,
+            ((600 - 410 * Math.exp(-t / 0.9)) * r.size) / 2,
+            r.angle + 0.5 * t,
+            0.5 * Math.exp(-t / 0.33) * fade * r.power,
+          ],
+          n++ * 5,
+        );
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (n) {
+      gl.useProgram(field);
+      gl.uniform2f(gl.getUniformLocation(field, "res"), vw, vh);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 5);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.disable(gl.BLEND);
+    }
+
+    // Pass 2: composite scene
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.useProgram(scene);
+    [fieldTex, ...textures].forEach((t, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+    });
+    gl.uniform1i(U("field"), 0);
+    gl.uniform1i(U("brainTex"), 1);
+    gl.uniform1i(U("studentTex"), 2);
+    gl.uniform2f(U("res"), cw, ch);
+    gl.uniform2f(U("view"), vw, vh);
+    gl.uniform4f(U("brainRect"), brain.x, brain.y, brain.w, brain.h);
+    gl.uniform4f(U("studentRect"), student.x, student.y, student.w, student.h);
+    gl.uniform1f(U("brainAlpha"), brain.a);
+    gl.uniform1f(U("studentAlpha"), student.a);
+    gl.uniform1f(U("inside"), inside);
+    gl.uniform1f(U("scale"), scale);
+    gl.uniform1f(U("liquidPower"), liquidPower);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+}
 
 export default function LiquidImages() {
   const root = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const slide1 = useRef<HTMLDivElement>(null);
+  const slide2 = useRef<HTMLDivElement>(null);
+  const slide3 = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [live, setLive] = useState(false);
+  const brain = useRef<HTMLImageElement>(null);
+  const student = useRef<HTMLImageElement>(null);
+  const [glReady, setGlReady] = useState(false);
 
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const section = root.current!;
+    const st = stage.current!;
+    const s1El = slide1.current!;
+    const s2El = slide2.current!;
+    const s3El = slide3.current!;
     const cv = canvas.current!;
-    const gl = cv.getContext("webgl2", { alpha: false, antialias: false });
-    if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return;
+    const brainEl = brain.current!;
+    const studentEl = student.current!;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    const program = (vs: string, fs: string) => {
-      const prog = gl.createProgram()!;
-      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
-        const sh = gl.createShader(type)!;
-        gl.shaderSource(sh, src);
-        gl.compileShader(sh);
-        gl.attachShader(prog, sh);
-      }
-      gl.linkProgram(prog);
-      return prog;
-    };
-    const ripple = program(RIPPLE_VS, RIPPLE_FS);
-    const scene = program(SCENE_VS, SCENE_FS);
-    if (!gl.getProgramParameter(ripple, gl.LINK_STATUS) || !gl.getProgramParameter(scene, gl.LINK_STATUS)) return;
+    let draw: ReturnType<typeof createGL> = null;
+    let ripples: Ripple[] = [];
+    let raf = 0;
+    let last = 0;
+    let progress = -1; // 0 = slide 1, 1 = slide 2 (liquid), 2 = slide 3 (head)
+    let angle = 0;
+    let scale = 1;
+    let inView = false;
+    let sweptSlide2 = false;
+    let dead = false;
 
-    const vao = gl.createVertexArray()!;
-    gl.bindVertexArray(vao);
-    const quad = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const inst = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
-    gl.vertexAttribDivisor(1, 1);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
-    gl.vertexAttribDivisor(2, 1);
-    const empty = gl.createVertexArray()!;
-
-    const fieldTex = gl.createTexture()!;
-    const fbo = gl.createFramebuffer()!;
-    const textures: WebGLTexture[] = [];
-    const ripples: Ripple[] = [];
-    const data = new Float32Array(160 * 5);
-    let W = 0, H = 0, fw = 0, fh = 0, dpr = 1, scale = 1;
-    let rects: number[] = [];
-    let raf = 0, sweepRaf = 0, ready = false, disposed = false, inView = false, swept = false;
-    let lastDrop = 0, lx = -99, ly = -99, phase = 0;
-
-    const imgs = () => Array.from(section.querySelectorAll("img"));
-
-    const draw = () => {
-      raf = 0;
-      if (!ready) return;
-      const now = performance.now();
-      let n = 0;
-      for (let i = ripples.length - 1; i >= 0; i--) if ((now - ripples[i].born) / 1000 >= 2.6) ripples.splice(i, 1);
-      for (const r of ripples) {
-        const t = (now - r.born) / 1000;
-        const fade = 1 - Math.min(1, Math.max(0, (t - 2) / 0.6));
-        data.set([r.x, r.y, (600 - 410 * Math.exp(-t / 0.9)) * scale, 0.5 * Math.exp(-t / 0.33) * fade * fade * (3 - 2 * fade), r.phase + 0.5 * t], n++ * 5);
-      }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.viewport(0, 0, fw, fh);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      if (n) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE);
-        gl.useProgram(ripple);
-        gl.uniform2f(gl.getUniformLocation(ripple, "size"), W, H);
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, inst);
-        gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n * 5), gl.DYNAMIC_DRAW);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-        gl.disable(gl.BLEND);
-      }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, cv.width, cv.height);
-      gl.useProgram(scene);
-      const u = (name: string) => gl.getUniformLocation(scene, name);
-      [fieldTex, ...textures].forEach((tex, i) => {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.uniform1i(u(["field", "t0", "t1", "t2"][i]), i);
-      });
-      gl.uniform4fv(u("rects"), rects);
-      gl.uniform2f(u("res"), cv.width, cv.height);
-      gl.uniform1f(u("dpr"), dpr);
-      gl.uniform1f(u("scale"), scale);
-      gl.uniform1f(u("grey"), LIQUID_GREYSCALE ? 1 : 0);
-      gl.bindVertexArray(empty);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (ripples.length) schedule();
-    };
     const schedule = () => {
-      if (!raf && !disposed) raf = requestAnimationFrame(draw);
+      if (!raf && !dead && inView) raf = requestAnimationFrame(render);
     };
 
-    const resize = () => {
-      W = section.clientWidth;
-      H = section.clientHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2, 3000 / W);
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
-      fw = Math.ceil(W / 2);
-      fh = Math.ceil(H / 2);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, fieldTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, fw, fh, 0, gl.RED, gl.HALF_FLOAT, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
-      const s = section.getBoundingClientRect();
-      rects = imgs().flatMap((im) => {
-        const r = im.getBoundingClientRect();
-        return [r.left - s.left, r.top - s.top, r.width, r.height];
-      });
-      scale = Math.min(1.8, Math.max(0.45, rects[3] / 500));
+    const addRipple = (x: number, y: number, size = scale, power = 1, born = performance.now()) => {
+      if (reduced.matches || !draw) return;
+      angle += 2.4;
+      ripples.push({ x, y, born, angle, size, power });
+      if (ripples.length > MAX_RIPPLES) ripples.shift();
       schedule();
     };
 
-    const drop = (x: number, y: number) => {
-      const now = performance.now();
-      if (!ready || now - lastDrop < 15 || Math.hypot(x - lx, y - ly) <= 1) return;
-      lastDrop = now;
-      lx = x;
-      ly = y;
-      if (ripples.length >= 160) ripples.shift();
-      ripples.push({ x, y, born: now, phase: (phase += 2.4) });
-      schedule();
-    };
-    const at = (cx: number, cy: number) => {
-      if (!inView) return;
-      const s = section.getBoundingClientRect();
-      if (cy >= s.top && cy <= s.bottom) drop(cx - s.left, cy - s.top);
+    const targetProgress = () => {
+      const top1 = s1El.getBoundingClientRect().top;
+      const top2 = s2El.getBoundingClientRect().top;
+      const top3 = s3El.getBoundingClientRect().top;
+      const d12 = Math.max(1, top2 - top1);
+      const d23 = Math.max(1, top3 - top2);
+      return top2 > 0 ? clamp(-top1 / d12, 0, 1) : 1 + clamp(-top2 / d23, 0, 1);
     };
 
-    /* a smooth path through the three image centres, with a gentle wave when they sit in a row */
-    const path = (k: number): [number, number] => {
-      const c = [0, 1, 2].map((i) => [rects[i * 4] + rects[i * 4 + 2] / 2, rects[i * 4 + 1] + rects[i * 4 + 3] / 2]);
-      const row = Math.abs(c[0][1] - c[1][1]) < 10;
-      const t = -0.08 + k * 1.16;
-      const [x, y] = [0, 1].map((a) => c[0][a] * 2 * (t - 0.5) * (t - 1) + c[1][a] * -4 * t * (t - 1) + c[2][a] * 2 * t * (t - 0.5));
-      return [x, y + (row ? Math.sin(6.8 * k) * 0.22 * rects[3] : 0)];
-    };
-    const sweep = () => {
-      const start = performance.now();
-      const step = () => {
-        const k = (performance.now() - start) / 1300;
-        if (k > 1 || disposed) return;
-        drop(...path(k));
-        sweepRaf = requestAnimationFrame(step);
+    // Strict gate: liquid distortion is active ONLY while on slide 2 (progress ≈ 1)
+    const getLiquidPower = (p: number) => ease(1 - clamp(Math.abs(p - 1) / 0.48));
+
+    const layout = () => {
+      const vw = st.clientWidth;
+      const vh = st.clientHeight;
+      const portrait = window.matchMedia("(max-aspect-ratio: 1/1)").matches;
+      const sr = studentEl.getBoundingClientRect();
+
+      // Match the fixed-width centered container (max-w-7xl = 1280px) so text & brain stay close on wide screens
+      const cw = Math.min(vw, 1280);
+      const cLeft = (vw - cw) / 2;
+
+      const bw = portrait ? Math.min(vw * 0.84, vh * 0.38) : Math.min(cw * 0.4, vh * 0.62);
+      // RTL flow: Slide 1 text is on the right -> brain on the left of container
+      const A = {
+        cx: portrait ? vw * 0.5 : cLeft + cw * 0.24,
+        cy: vh * (portrait ? 0.27 : 0.44),
+        w: bw,
       };
-      step();
+      // Slide 2 text is on the left -> brain glides to the right of container
+      const B = {
+        cx: portrait ? vw * 0.5 : cLeft + cw * 0.76,
+        cy: vh * (portrait ? 0.24 : 0.44),
+        w: bw,
+      };
+      // Slide 3: brain travels cleanly into the young man's head
+      const k = sr.width / STUDENT_W;
+      const C = { cx: sr.left + HEAD.x * k, cy: sr.top + HEAD.y * k, w: HEAD.w * k };
+
+      const second = progress > 1;
+      const t = ease(clamp(second ? progress - 1 : progress));
+      const from = second ? B : A;
+      const to = second ? C : B;
+      const arc = Math.sin(Math.PI * t);
+      const w = mix(from.w, to.w, t) * (second ? 1 : 1 - 0.14 * arc);
+      const h = w * BRAIN_RATIO;
+      const cx = mix(from.cx, to.cx, t);
+      const cy = mix(from.cy, to.cy, t) - arc * vh * (second ? 0.06 : 0.04);
+
+      scale = clamp((bw * BRAIN_RATIO) / 500, 0.45, 1.6);
+      return {
+        brain: { x: cx - w / 2, y: cy - h / 2, w, h, a: 1 },
+        student: { x: sr.left, y: sr.top, w: sr.width, h: sr.height, a: sr.top < vh ? 1 : 0 },
+        inside: second ? ease(clamp((progress - 1.65) / 0.35)) : 0,
+        liquidPower: getLiquidPower(progress),
+      };
     };
 
-    const onPointer = (e: PointerEvent) => e.pointerType !== "touch" && at(e.clientX, e.clientY);
-    const onTouch = (e: TouchEvent) => at(e.touches[0].clientX, e.touches[0].clientY);
-    const onScroll = () => {
-      if (!inView || !ready) return;
-      const s = section.getBoundingClientRect();
-      const k = ((window.innerHeight - s.top) / (window.innerHeight + s.height) - 0.2) / 0.6;
-      if (k > 0 && k < 1) drop(...path(k));
+    const triggerSlide2Sweep = (b: Box) => {
+      if (reduced.matches || !draw) return;
+      const now = performance.now();
+      for (let i = 0; i <= 50; i++) {
+        const p = i / 50;
+        addRipple(
+          b.x - b.w * 0.05 + b.w * 1.1 * p,
+          b.y + b.h * (0.5 + 0.22 * Math.sin(6.8 * p)),
+          scale * 0.85,
+          0.55,
+          now + p * 950,
+        );
+      }
     };
 
-    const io = new IntersectionObserver(
-      ([e]) => {
-        inView = e.isIntersecting;
-        if (e.intersectionRatio > 0.6 && ready && !swept) {
-          swept = true;
-          sweep();
-        }
-        if (!inView) swept = false;
-      },
-      { threshold: [0, 0.65] }
-    );
-    const ro = new ResizeObserver(() => ready && resize());
+    const render = (now: number) => {
+      raf = 0;
+      const dt = Math.min(0.05, (now - (last || now)) / 1000) || 0.016;
+      last = now;
+      const target = targetProgress();
+      if (progress < 0 || reduced.matches) progress = target;
+      else progress += (target - progress) * (1 - Math.exp(-dt / 0.11));
+      const moving = Math.abs(target - progress) > 0.0008;
+      if (!moving) progress = target;
 
-    Promise.all(
-      LIQUID_IMAGES.map(
-        (src) =>
-          new Promise<HTMLImageElement>((res, rej) => {
-            const im = new Image();
-            im.crossOrigin = "anonymous";
-            im.onload = () => res(im);
-            im.onerror = rej;
-            im.src = src;
-          })
-      )
-    )
-      .then((list) => {
-        if (disposed) return;
-        list.forEach((im) => {
-          const tex = gl.createTexture()!;
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          textures.push(tex);
-        });
-        ready = true;
-        resize();
-        setLive(true);
-        ro.observe(section);
-        io.observe(section);
-      })
-      .catch(() => {
-        /* images that cannot be read stay as plain pictures */
-      });
+      const s = layout();
+      brainEl.style.width = `${s.brain.w}px`;
+      brainEl.style.transform = `translate3d(${s.brain.x}px, ${s.brain.y}px, 0)`;
 
+      // Trigger one wave when arriving on slide 2 (where the brain represents distraction)
+      const onSlide2 = Math.abs(progress - 1) < 0.28;
+      if (onSlide2 && !sweptSlide2 && draw) {
+        sweptSlide2 = true;
+        triggerSlide2Sweep(s.brain);
+      } else if (Math.abs(progress - 1) > 0.55) {
+        sweptSlide2 = false;
+        ripples = [];
+      }
+
+      ripples = ripples.filter((r) => now - r.born < 2600);
+      draw?.(ripples, now, s.brain, s.student, s.inside, scale, s.liquidPower);
+
+      if ((ripples.length && s.liquidPower > 0.001) || moving) schedule();
+      else last = 0;
+    };
+
+    // Pointer and touch ripples — strictly limited to slide 2
+    let px = -99;
+    let py = -99;
+    let pt = 0;
+    const drop = (x: number, y: number) => {
+      if (!inView || Math.abs(progress - 1) > 0.45) return;
+      const now = performance.now();
+      if (Math.hypot(x - px, y - py) <= 1 || now - pt < 15) return;
+      px = x;
+      py = y;
+      pt = now;
+      addRipple(x, y);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") drop(e.clientX, e.clientY);
+    };
+    const onTouch = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (t) drop(t.clientX, t.clientY);
+    };
     const onLost = (e: Event) => {
       e.preventDefault();
-      ready = false;
-      setLive(false);
+      draw = null;
+      ripples = [];
+      setGlReady(false);
     };
-    cv.addEventListener("webglcontextlost", onLost);
-    window.addEventListener("pointermove", onPointer);
+
+    const io = new IntersectionObserver(([e]) => {
+      inView = e.isIntersecting;
+      if (inView) schedule();
+      else {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        last = 0;
+      }
+    });
+    io.observe(section);
+
+    const ro = new ResizeObserver(schedule);
+    ro.observe(st);
+    ro.observe(studentEl);
+
+    window.addEventListener("pointermove", onPointer, { passive: true });
     window.addEventListener("touchstart", onTouch, { passive: true });
     window.addEventListener("touchmove", onTouch, { passive: true });
-    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    cv.addEventListener("webglcontextlost", onLost);
+
+    Promise.all([brainEl.decode(), studentEl.decode()])
+      .then(() => {
+        if (dead) return;
+        try {
+          draw = createGL(cv, [brainEl, studentEl]);
+        } catch (err) {
+          console.warn(err);
+        }
+        if (!draw) return;
+        setGlReady(true);
+        schedule();
+      })
+      .catch(() => {});
+
     return () => {
-      disposed = true;
+      dead = true;
       cancelAnimationFrame(raf);
-      cancelAnimationFrame(sweepRaf);
       io.disconnect();
       ro.disconnect();
-      cv.removeEventListener("webglcontextlost", onLost);
       window.removeEventListener("pointermove", onPointer);
       window.removeEventListener("touchstart", onTouch);
       window.removeEventListener("touchmove", onTouch);
-      window.removeEventListener("scroll", onScroll);
-      textures.forEach((t) => gl.deleteTexture(t));
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      cv.removeEventListener("webglcontextlost", onLost);
     };
   }, []);
 
   return (
-    <section ref={root} className="liquid relative h-svh min-h-[520px] w-full overflow-hidden bg-background" aria-label="المعرض">
-      {LIQUID_IMAGES.map((src, i) => (
+    <section
+      ref={root}
+      id="learn"
+      className="brain-journey relative z-20 -mb-[100svh] bg-[#EEEEEE] text-[#011627]"
+      aria-label="رحلة التعلّم والتركيز"
+    >
+      {/* Sticky viewport layer holding the WebGL canvas and fallback brain */}
+      <div
+        ref={stage}
+        className="pointer-events-none sticky top-0 z-[1] h-svh w-full overflow-hidden bg-background"
+      >
         <img
-          key={i}
-          src={src}
-          alt=""
-          loading="lazy"
-          className={`liquid-img liquid-img-${i}`}
-          style={{ filter: LIQUID_GREYSCALE ? "grayscale(1)" : undefined } as CSSProperties}
+          ref={brain}
+          src={brainSrc}
+          alt="دماغ بشري"
+          draggable={false}
+          className={`absolute left-0 top-0 h-auto max-w-none origin-top-left select-none ${glReady ? "opacity-0" : "opacity-100"}`}
+          style={{ width: 0 }}
         />
-      ))}
-      <canvas ref={canvas} className={`pointer-events-none absolute inset-0 h-full w-full ${live ? "opacity-100" : "opacity-0"}`} />
+        <canvas
+          ref={canvas}
+          aria-hidden="true"
+          className={`absolute inset-0 h-full w-full ${glReady ? "block" : "hidden"}`}
+        />
+      </div>
+
+      {/* Three scroll slides overlaid on the sticky stage */}
+      <div className="relative z-10 -mt-[100svh]">
+        {/* Slide 1: Everything in one place (calm brain, NO liquid effect) */}
+        <div ref={slide1} className="relative h-[78svh] min-h-[460px]">
+          <div className="brain-container">
+            <div className="brain-copy brain-copy-right">
+              <h2 className="font-display text-[clamp(2.2rem,min(4.8vw,8svh),4.5rem)] leading-[1.2] text-[#011627]">
+                كـــل مـــا تحتاجـــه للدراســـة <span className="text-[#313C6E]">في مكـــان واحـــد</span>
+              </h2>
+              <p className="mt-5 max-w-lg text-[clamp(0.95rem,min(1.25vw,2.2svh),1.15rem)] leading-relaxed text-[#011627]/75">
+                لا تنقّل بين المواقع، ولا تحتار بين طرق الشرح المختلفة. عندك مساعد ذكي يوصّلك للمعلومة، يبسّطها لك، ويخليك تتدرّب عليها في نفس المكان.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Slide 2: Brain distraction from multiple sources (LIQUID EFFECT ONLY HERE) */}
+        <div ref={slide2} className="relative h-[78svh] min-h-[460px]">
+          <div className="brain-container">
+            <div className="brain-copy brain-copy-left">
+              <h2 className="font-display text-[clamp(2.1rem,min(4.4vw,7.5svh),4.2rem)] leading-[1.2] text-[#011627]">
+                <span className="text-[#313C6E]">تشـــويش الدمـــاغ</span> من تعـــدد المصـــادر
+              </h2>
+              <ol className="mt-[min(3svh,1.75rem)] border-t border-[#011627]/15">
+                {DISTRACTION_POINTS.map((item) => (
+                  <li key={item.title} className="border-b border-[#011627]/15 py-[min(1.4svh,0.85rem)]">
+                    <h3 className="font-display text-xl text-[#010736] sm:text-2xl">{item.title}</h3>
+                    <p className="mt-1 text-[clamp(0.85rem,min(1.1vw,1.9svh),1rem)] leading-relaxed text-[#011627]/75">
+                      {item.text}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        {/* Slide 3: Clarity — brain lands in the student's head; stays pinned while CourseShelf rises over it */}
+        <div ref={slide3} className="relative h-[200svh]">
+          <div className="brain-slide-you sticky top-0 h-svh min-h-[500px] overflow-hidden">
+            <div className="brain-container">
+              <img
+                ref={student}
+                src={studentSrc}
+                alt="طالب يدرس على الحاسوب المحمول"
+                draggable={false}
+                className={`brain-student pointer-events-none select-none ${glReady ? "opacity-0" : "opacity-100"}`}
+              />
+              <div className="brain-copy brain-copy-you">
+                <h2 className="font-display text-[clamp(2.2rem,min(4.6vw,7.8svh),4.35rem)] leading-[1.2] text-[#011627]">
+                  والآن... <span className="text-[#313C6E]">المعلـــومـــة في رأسك.</span>
+                </h2>
+                <p className="mt-5 max-w-md text-[clamp(0.95rem,min(1.25vw,2.2svh),1.15rem)] leading-relaxed text-[#011627]/75">
+                  مسارٌ واحد واضح يعيد ترتيب أفكارك. افتح درسك التالي وادخل امتحانك وأنت واثق أن كل فكرة مستقرّة في ذهنك.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

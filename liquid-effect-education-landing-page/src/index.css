@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+html {
+  background: #f4f4f2;
+  color: #0a0a0a;
+  scroll-snap-type: y proximity;
+}
+
+body {
+  font-family: Manrope, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button { cursor: pointer; }
+:focus-visible { outline: 1px dashed currentColor; outline-offset: 3px; }
+
+.serif { font-family: "Instrument Serif", Georgia, serif; }
+
+.liquid,
+.brain {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.liquid { width: 100%; height: 100lvh; z-index: 2; display: none; }
+.brain { z-index: 1; height: auto; max-width: none; width: 0; transform-origin: 0 0; }
+
+/* once WebGL is drawing, the plain images only serve as layout guides */
+html.gl .liquid { display: block; }
+html.gl .photo { opacity: 0; }
+
+.slide {
+  position: relative;
+  height: 100svh;
+  min-height: 340px;
+  scroll-snap-align: start;
+}
+
+.copy { position: absolute; z-index: 10; }
+.copy-right,
+.copy-left { top: 50%; transform: translateY(-50%); width: 40vw; max-width: 620px; }
+.copy-right { left: 53vw; }
+.copy-left { left: 7vw; }
+
+/* --sw: rendered width of the student photo */
+#you { --sw: min(100vw, 160svh); }
+.student { position: absolute; right: 0; bottom: 0; width: var(--sw); max-width: none; }
+.copy-you {
+  left: calc(100% - var(--sw) * 0.46);
+  right: 5vw;
+  top: max(76px, 13svh);
+  max-width: 560px;
+}
+
+.title {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(2.25rem, min(6vw, 10.5svh), 6.5rem);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.lead {
+  margin-top: min(3svh, 1.75rem);
+  max-width: 30rem;
+  font-size: clamp(0.875rem, min(1.25vw, 2.2svh), 1.125rem);
+  line-height: 1.65;
+  color: #3f3f3f;
+}
+.step {
+  font-size: clamp(0.8125rem, min(1.1vw, 2svh), 1rem);
+  line-height: 1.55;
+  color: #4a4a4a;
+}
+.cta {
+  margin-top: min(4svh, 2rem);
+  display: inline-flex;
+  gap: 0.75rem;
+  border-radius: 999px;
+  background: #0a0a0a;
+  color: #fff;
+  padding: 0.8rem 1.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .copy-right,
+  .copy-left { left: 7vw; right: 7vw; width: auto; top: auto; bottom: 5svh; transform: none; }
+  .title { font-size: clamp(2.25rem, min(11vw, 6.5svh), 5rem); }
+  .lead { font-size: clamp(0.875rem, 2.1vw, 1.125rem); }
+  .step { font-size: clamp(0.8125rem, 2vw, 1rem); }
+  #how .copy-left { bottom: 2svh; }
+  #how ol { margin-top: 1.2svh; }
+  #how li { padding-block: 0.8svh; }
+  #how h3 { font-size: 1.25rem; line-height: 1.3; }
+  #how .step { line-height: 1.4; }
+
+  #you { --sw: 140vw; }
+  .student { right: -15vw; }
+  .copy-you { left: 7vw; right: 7vw; top: max(76px, 11svh); }
+}
+
+/* sideways phones */
+@media (orientation: landscape) and (max-height: 540px) {
+  .title { font-size: clamp(1.75rem, 11svh, 3.5rem); }
+  .step { display: none; }
+  #you .lead { display: none; }
+  #you { --sw: min(100vw, 140svh); }
+  .copy-you { top: 68px; }
+}

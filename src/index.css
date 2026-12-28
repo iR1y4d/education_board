@@ -129,29 +129,54 @@ body { font-family: var(--font-body); -webkit-font-smoothing: antialiased; overf
 .plans-tight .plan-wrap:nth-child(2) { z-index: 1; }
 .plans-tight .plan-wrap:nth-child(3) { z-index: 2; }
 
-/* ───────── Section 3: liquid images ───────── */
-.liquid { --u: min(calc(100vw / 1440), calc(100svh / 900)); }
-.liquid-img {
-  position: absolute; object-fit: cover; width: calc(396 * var(--u)); height: calc(504 * var(--u));
-  top: calc(50% - 252 * var(--u)); left: calc(50% - 198 * var(--u));
+/* ───────── Section 2: brain scroll journey ───────── */
+.brain-container { position: relative; margin-inline: auto; height: 100%; width: 100%; max-width: 1280px; padding-inline: 2rem; }
+.brain-copy { position: absolute; z-index: 10; }
+.brain-copy-right,
+.brain-copy-left { top: 50%; transform: translateY(-50%); width: 46%; max-width: 540px; }
+.brain-copy-right { right: 2rem; }
+.brain-copy-left { left: 2rem; }
+
+/* --sw: rendered width of transparent man-laptop.png (965 x 559) on the left of max-w-1280 container */
+.brain-slide-you { --sw: min(76%, 118svh); }
+.brain-student { position: absolute; left: 2rem; bottom: 0; width: var(--sw); height: auto; max-width: none; }
+.brain-slide-you { --sw: min(500%, 140svh); }
+.brain-student { position: absolute; left: -3%; bottom: 0; width: var(--sw); height: auto; max-width: none; }
+.brain-copy-you {
+  right: 2rem;
+  top: clamp(48px, 24svh, 240px);
+  top: clamp(48px, 18svh, 190px);
+  width: 42%;
+  max-width: 480px;
 }
-.liquid-img-0 { margin-left: calc(-498 * var(--u)); }
-.liquid-img-2 { margin-left: calc(498 * var(--u)); }
-/* upright tablets: three across; upright phones: zigzag */
+
 @media (max-aspect-ratio: 1/1) {
-  .liquid-img { width: 28.5vw; height: 40.5vw; top: calc(50% - 20.25vw); left: 35.75vw; margin: 0; }
-  .liquid-img-0 { left: 3.8vw; }
-  .liquid-img-2 { left: 67.7vw; }
+  .brain-container { padding-inline: 1.5rem; }
+  .brain-copy-right,
+  .brain-copy-left { left: 1.5rem; right: 1.5rem; width: auto; max-width: none; top: auto; bottom: 4svh; transform: none; }
+  .brain-copy-left { bottom: 2.5svh; }
+  .brain-copy-left ol { margin-top: 1.2svh; }
+  .brain-copy-left li { padding-block: 0.75svh; }
+  .brain-copy-left h3 { font-size: 1.15rem; line-height: 1.3; }
+  .brain-copy-left p { font-size: 0.85rem; line-height: 1.45; }
+
+  .brain-slide-you { --sw: min(124vw, 95svh); }
+  .brain-student { left: -4vw; }
+  .brain-slide-you { --sw: min(142vw, 102svh); }
+  .brain-student { left: -6vw; }
+  .brain-copy-you { left: 1.5rem; right: 1.5rem; width: auto; max-width: none; top: max(40px, 8svh); text-align: center; }
 }
-@media (max-aspect-ratio: 1/1) and (max-width: 599px) {
-  .liquid-img { height: 36%; width: auto; aspect-ratio: 1 / 1.27; }
-  .liquid-img-0 { left: 6%; top: 10%; }
-  .liquid-img-1 { left: auto; right: 6%; top: 32%; }
-  .liquid-img-2 { left: 6%; top: 54%; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .brain-copy-left p { display: none; }
+  .brain-copy-you p { display: none; }
+  .brain-slide-you { --sw: min(72%, 110svh); }
+  .brain-slide-you { --sw: min(90%, 128svh); }
+  .brain-copy-you { top: 24px; }
 }
 
 /* ───────── Section 4: course shelf ───────── */
-.shelf-section { --H: min(47vh, 33vw); --cy: 41%; }
+.shelf-section { --H: min(37vh, 28vw); --cy: 55%; }
 .tape { position: absolute; width: 0; height: 0; transform-style: preserve-3d; cursor: pointer; }
 .face { position: absolute; top: calc(var(--H) / -2); height: var(--H); backface-visibility: hidden; border-radius: 3px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
 .face::after { content: ''; position: absolute; inset: 0; background: #00101a; opacity: var(--shade, 0); pointer-events: none; }
@@ -164,7 +189,7 @@ body { font-family: var(--font-body); -webkit-font-smoothing: antialiased; overf
 .mask { display: grid; overflow: hidden; }
 .mask > span { grid-area: 1 / 1; }
 @media (max-width: 767px) {
-  .shelf-section { --H: min(68vw, 40svh); --cy: 43%; }
+  .shelf-section { --H: min(52vw, 30svh); --cy: 56%; }
   .halftone { font-size: 22vw; opacity: .8; }
 }
 

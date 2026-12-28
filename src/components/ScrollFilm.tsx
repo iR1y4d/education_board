@@ -215,7 +215,7 @@ export default function ScrollFilm() {
   }, []);
 
   return (
-    <section ref={root} className="relative z-20 -mb-[100svh] h-[calc(800vh+100svh)] bg-background" aria-label="رحلتك الدراسية">
+    <section ref={root} className="relative z-30 -mb-[100svh] h-[calc(800vh+100svh)] bg-background" aria-label="رحلتك الدراسية">
       <div ref={stage} className="film-stage sticky top-0 h-svh w-full overflow-hidden">
         <img ref={poster} src={SCROLL_POSTER} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500" />
         <video ref={video} muted playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover opacity-0" />
