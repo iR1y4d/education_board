@@ -20,9 +20,9 @@ function filmFraction(T: number) {
 }
 
 const PLANS = [
-  { title: "Ask", sub: "Instant answers", text: "Explanations that meet you where you are, any hour.", cta: "Start asking", solid: true },
-  { title: "Practise", sub: "Guided exercises", text: "Questions that adapt to what you find hard.", cta: "Try a set", solid: false },
-  { title: "Master", sub: "Your study plan", text: "A path built around your goals, exams and pace.", cta: "Begin Journey", solid: true },
+  { title: "اسأل", sub: "إجابات فورية", text: "شروحات تناسب مستواك وتصلك في أي وقت.", cta: "ابدأ بالسؤال", solid: true },
+  { title: "تدرّب", sub: "تمارين موجّهة", text: "أسئلة تتكيّف مع النقاط التي تجدها صعبة.", cta: "جرّب مجموعة", solid: false },
+  { title: "أتقن", sub: "خطتك الدراسية", text: "مسار مصمّم حول أهدافك، واختباراتك، ووتيرة تعلّمك.", cta: "ابدأ رحلتك", solid: true },
 ];
 
 const solidPill = "pill bg-foreground text-primary-foreground";
@@ -187,7 +187,7 @@ export default function ScrollFilm() {
       const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
       last = now;
       const r = section.getBoundingClientRect();
-      const target = clamp(-r.top / Math.max(1, r.height - st.clientHeight));
+      const target = clamp(-r.top / Math.max(1, r.height - st.clientHeight * 2));
       p = p < 0 || reduced ? target : p + (target - p) * (1 - Math.exp(-dt * 7));
       beats(p * 9.8);
       drawFilm(p * 9.8);
@@ -215,7 +215,7 @@ export default function ScrollFilm() {
   }, []);
 
   return (
-    <section ref={root} className="relative h-[800vh] bg-background" aria-label="Your study journey">
+    <section ref={root} className="relative z-20 -mb-[100svh] h-[calc(800vh+100svh)] bg-background" aria-label="رحلتك الدراسية">
       <div ref={stage} className="film-stage sticky top-0 h-svh w-full overflow-hidden">
         <img ref={poster} src={SCROLL_POSTER} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500" />
         <video ref={video} muted playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover opacity-0" />
@@ -226,30 +226,30 @@ export default function ScrollFilm() {
 
         <div ref={scene} className="pointer-events-none absolute left-1/2 top-1/2 h-[900px] w-[1600px] origin-top-left">
           <h2 id="signA" className="film-el sign font-display">
-            Velorah<small>Study companion</small>
+            فيلورا<small>رفيقك في التعلّم</small>
           </h2>
           <h2 id="signB" className="film-el sign font-display">
-            Ask <span className="text-muted-foreground">anything.</span>
+            اسأل <span className="text-muted-foreground">عن أي شيء.</span>
           </h2>
-          <h2 id="wall" className="film-el font-display text-[104px] leading-[.95] tracking-[-2px]">
-            Every
+          <h2 id="wall" className="film-el font-display text-[104px] leading-[1.1]">
+            كلّ
             <br />
-            <span className="text-foreground/60">question.</span>
+            <span className="text-foreground/60">سؤال.</span>
           </h2>
 
           <div id="zone" className="film-el zone liquid-glass glass-card !absolute w-[330px] origin-left p-7">
-            <h3 className="font-display text-[46px] leading-none">
-              Focus <span className="text-muted-foreground">room</span>
+            <h3 className="font-display text-[46px] leading-[1.1]">
+              غرفة <span className="text-muted-foreground">التركيز</span>
             </h3>
-            <p className="mt-3 text-sm leading-relaxed text-foreground/80">A quiet space where your assistant explains each step until it clicks.</p>
+            <p className="mt-3 text-sm leading-relaxed text-foreground/80">مساحة هادئة يشرح لك فيها مساعدك كل خطوة حتى تتضح لك الفكرة تماماً.</p>
             <div className="more">
               <div className="overflow-hidden">
-                <p className="pt-3 text-xs uppercase tracking-[.16em] text-muted-foreground">Start a session</p>
+                <p className="pt-3 text-xs text-muted-foreground">ابدأ جلسة</p>
               </div>
             </div>
             <div className="mt-5 flex gap-2">
-              <button className={`${solidPill} h-10 px-5 text-sm`}>Explore</button>
-              <button className="second pill liquid-glass h-10 px-5 text-sm">Meet your tutor</button>
+              <button className={`${solidPill} h-10 px-5 text-sm`}>استكشف</button>
+              <button className="second pill liquid-glass h-10 px-5 text-sm">تعرّف على معلمك</button>
             </div>
           </div>
 
@@ -259,7 +259,7 @@ export default function ScrollFilm() {
                 <div className="plan liquid-glass glass-card p-3.5 pb-4">
                   <img src={PLAN_IMAGES[i]} alt="" loading="lazy" className="h-[150px] w-full rounded-2xl object-cover" />
                   <h4 className="font-display mt-3 text-4xl">{plan.title}</h4>
-                  <p className="mt-1 text-[11px] uppercase tracking-[.14em] text-muted-foreground">{plan.sub}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{plan.sub}</p>
                   <p className="mt-2 min-h-9 text-[12.5px] leading-snug text-foreground/75">{plan.text}</p>
                   <button className={`${plan.solid ? solidPill : "pill liquid-glass"} mt-3 h-9 w-full text-[13px]`}>{plan.cta}</button>
                 </div>
@@ -270,21 +270,21 @@ export default function ScrollFilm() {
 
         <div className="pointer-events-none absolute inset-0 text-center">
           <div id="s1" className="invisible absolute inset-x-5 top-1/2 opacity-0">
-            <h2 className="font-display text-[clamp(52px,8vw,128px)] leading-[.95] tracking-[-2px] [text-shadow:0_4px_30px_rgba(0,0,0,.45)]">
-              Learn beyond
+            <h2 className="font-display text-[clamp(52px,8vw,128px)] leading-[1.15] [text-shadow:0_4px_30px_rgba(0,0,0,.45)]">
+              تعلّم أبعد مما
               <br />
-              <span className="text-foreground/65">yesterday.</span>
+              <span className="text-foreground/65">عرفته أمس.</span>
             </h2>
-            <button className="pill liquid-glass mt-10 px-12 py-4">Begin Journey</button>
+            <button className="pill liquid-glass mt-10 px-12 py-4">ابدأ رحلتك</button>
           </div>
           <div id="s2" className="invisible absolute inset-x-5 top-1/2 opacity-0 [text-shadow:0_4px_30px_rgba(0,0,0,.45)]">
             <p className="text-lg text-foreground/80 sm:text-2xl">
-              See how your assistant thinks
+              تعرّف على طريقة تفكير مساعدك
               <br />
-              before your very first lesson.
+              قبل درسك الأول.
             </p>
-            <h2 className="font-display mt-5 text-[clamp(44px,6vw,92px)] leading-none">Take a free tour</h2>
-            <button className="pill liquid-glass mt-10 px-12 py-4">Begin Journey</button>
+            <h2 className="font-display mt-5 text-[clamp(44px,6vw,92px)] leading-[1.15]">قم بجولة مجانية</h2>
+            <button className="pill liquid-glass mt-10 px-12 py-4">ابدأ رحلتك</button>
           </div>
         </div>
       </div>

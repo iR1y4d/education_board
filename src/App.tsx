@@ -6,10 +6,16 @@ import CourseShelf from "@/components/CourseShelf";
 export default function App() {
   return (
     <main className="bg-background text-foreground">
-      <Hero />
+      <div className="relative z-10 -mb-[100svh] h-[200svh]">
+        <Hero />
+      </div>
+      <div className="relative z-30 -mb-[100svh] h-[200svh]">
+        <LiquidImages />
+      </div>
       <ScrollFilm />
-      <LiquidImages />
-      <CourseShelf />
+      <div className="relative z-40">
+        <CourseShelf />
+      </div>
     </main>
   );
 }

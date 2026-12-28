@@ -83,15 +83,15 @@ export default function CourseDetail({ index, getRect, onClosed }: Props) {
 
   return createPortal(
     <div ref={el} role="dialog" aria-modal="true" aria-label={course.title} className="fixed inset-0 z-[60] overflow-y-auto bg-[#00283d] text-foreground">
-      <Button data-close onClick={close} className="!absolute right-6 top-6 z-10 px-6 py-2.5 text-sm">Close</Button>
+      <Button data-close onClick={close} className="!absolute left-6 top-6 z-10 px-6 py-2.5 text-sm">إغلاق</Button>
       <div className="flex min-h-full flex-col-reverse items-center justify-center gap-8 px-[7vw] py-20 md:flex-row md:gap-[6vw]">
         <div className="flex w-full max-w-[520px] flex-col gap-4">
-          <Line className="text-xs uppercase tracking-[.22em] text-muted-foreground">{course.motto}</Line>
-          <Line className="font-display pb-2 text-[clamp(44px,5.6vw,88px)] leading-[.98] tracking-[-1.5px]">{course.title}</Line>
-          <Line className="text-sm text-muted-foreground">{course.subject} / {course.lessons} lessons</Line>
+          <Line className="text-xs text-muted-foreground">{course.motto}</Line>
+          <Line className="font-display pb-2 text-[clamp(44px,5.6vw,88px)] leading-[1.15]">{course.title}</Line>
+          <Line className="text-sm text-muted-foreground">{course.subject} / {course.lessons} {course.lessons <= 10 ? "دروس" : "درساً"}</Line>
           <Line className="max-w-[42ch] text-[17px] leading-relaxed text-foreground/85">{course.synopsis}</Line>
-          <Line className="font-display text-xl italic text-muted-foreground">Guided by your Velorah assistant.</Line>
-          <Line className="pt-3 pb-1"><Button className="px-10 py-4">Begin Journey</Button></Line>
+          <Line className="font-display text-xl text-muted-foreground">بإرشاد مساعدك في فيلورا.</Line>
+          <Line className="pt-3 pb-1"><Button className="px-10 py-4">ابدأ رحلتك</Button></Line>
         </div>
         <svg viewBox="0 0 474 900" className="h-[46svh] w-[calc(46svh*474/900)] shrink-0 md:h-[78svh] md:w-[calc(78svh*474/900)]" aria-hidden="true">
           <defs>

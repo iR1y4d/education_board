@@ -102,7 +102,7 @@ export default function CourseShelf() {
         const instant = reduced || active < 0;
         swap(title.current!, c.title, dir, instant);
         swap(motto.current!, c.motto, dir, instant);
-        swap(meta.current!, `${c.lessons} lessons — ${c.subject}`, dir, instant);
+        swap(meta.current!, `${c.lessons} ${c.lessons <= 10 ? "دروس" : "درساً"} — ${c.subject}`, dir, instant);
         active = idx;
       }
 
@@ -223,11 +223,11 @@ export default function CourseShelf() {
   }, []);
 
   return (
-    <section ref={root} className="shelf-section relative h-svh bg-background" aria-label="Courses">
+    <section ref={root} className="shelf-section relative h-svh bg-background" aria-label="الدورات">
       <div ref={stage} className="relative h-full w-full touch-pan-y select-none overflow-hidden">
         <div ref={probe} className="invisible absolute h-[var(--H)] w-0" />
-        <div aria-hidden="true" className="halftone left-[2.4vw] top-[13vh]">Learn</div>
-        <div aria-hidden="true" className="halftone right-[2.4vw] top-[9vh]">Grow</div>
+        <div aria-hidden="true" className="halftone left-[2.4vw] top-[13vh]">تعلّم</div>
+        <div aria-hidden="true" className="halftone right-[2.4vw] top-[9vh]">تطوّر</div>
 
         <div
           className="pointer-events-none absolute left-1/2 top-[calc(var(--cy)+var(--H)*.47)] h-[calc(var(--H)*.26)] w-[min(96vw,calc(var(--H)*3.6))] -translate-x-1/2"
@@ -249,7 +249,7 @@ export default function CourseShelf() {
                   >
                     <img src={COURSE_IMAGES[i]} alt="" draggable={false} loading="lazy" className="aspect-square w-[72%] rounded-full object-cover" />
                     <span className="font-display whitespace-nowrap leading-none [writing-mode:vertical-rl]" style={{ fontSize: "calc(var(--H) * .07)" }}>{c.title}</span>
-                    <span className="font-display leading-none" style={{ fontSize: "calc(var(--H) * .034)" }}>Velorah</span>
+                    <span className="font-display leading-none" style={{ fontSize: "calc(var(--H) * .034)" }}>فيلورا</span>
                   </div>
                   <div
                     className="face cv"
@@ -257,8 +257,8 @@ export default function CourseShelf() {
                   >
                     <img src={COURSE_IMAGES[i]} alt="" draggable={false} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
                     <div className="absolute inset-0 flex flex-col justify-between bg-[linear-gradient(180deg,rgba(0,32,50,.8),rgba(0,32,50,.05)_40%,rgba(0,32,50,.92))] p-[8%] text-center">
-                      <span className="uppercase tracking-[.18em] text-foreground/80" style={{ fontSize: "calc(var(--H) * .02)" }}>A Velorah course</span>
-                      <span className="font-display leading-[.95]" style={{ fontSize: "calc(var(--H) * .095)" }}>{c.title}</span>
+                      <span className="text-foreground/80" style={{ fontSize: "calc(var(--H) * .024)" }}>دورة من فيلورا</span>
+                      <span className="font-display leading-[1.15]" style={{ fontSize: "calc(var(--H) * .095)" }}>{c.title}</span>
                     </div>
                   </div>
                 </div>
@@ -269,16 +269,16 @@ export default function CourseShelf() {
 
         {/* caption */}
         <div className="absolute left-1/2 top-[calc(var(--cy)+var(--H)/2+3.4vh)] z-20 grid w-[min(70vw,640px)] -translate-x-1/2 justify-items-center gap-2 text-center" aria-live="polite">
-          <div ref={title} className="mask font-display w-full whitespace-nowrap text-[clamp(28px,min(4.2vw,6.4vh),60px)] leading-[1.1]" />
-          <div ref={motto} className="mask w-full text-[10px] uppercase tracking-[.24em] text-muted-foreground" />
+          <div ref={title} className="mask font-display w-full whitespace-nowrap text-[clamp(28px,min(4.2vw,6.4vh),60px)] leading-[1.25]" />
+          <div ref={motto} className="mask w-full text-[11px] text-muted-foreground" />
           <i className="h-px w-5 bg-foreground/60" />
-          <div ref={meta} className="mask w-full text-[11px] tracking-[.08em] text-foreground/85" />
+          <div ref={meta} className="mask w-full text-[12px] text-foreground/85" />
         </div>
         {[-1, 1].map((dir) => (
           <button
             key={dir}
             onClick={() => api.current.step(dir)}
-            aria-label={dir < 0 ? "Previous course" : "Next course"}
+            aria-label={dir < 0 ? "الدورة السابقة" : "الدورة التالية"}
             className={`liquid-glass !absolute z-20 grid h-11 w-11 cursor-pointer place-items-center rounded-full max-md:bottom-[100px] md:top-[calc(var(--cy)+var(--H)/2+3.4vh)] ${dir < 0 ? "left-4 md:left-[calc(50%-min(24vw,330px)-22px)]" : "right-4 md:right-[calc(50%-min(24vw,330px)-22px)]"}`}
           >
             <svg width="24" height="12" viewBox="0 0 24 12" fill="none" stroke="currentColor" strokeWidth="1.2" className={dir > 0 ? "-scale-x-100" : ""}>
@@ -300,7 +300,7 @@ export default function CourseShelf() {
           {COURSES.map((c, i) => (
             <div key={c.title} className="absolute top-3" style={{ left: `${(i / (N - 1)) * 100}%` }}>
               <i className="absolute -top-1.5 h-[13px] w-px bg-foreground/70" />
-              <span className={`font-display absolute top-3 text-sm text-muted-foreground ${i === 0 ? "" : i === N - 1 ? "-translate-x-full" : "-translate-x-1/2"} ${i % 2 ? "max-md:hidden" : ""}`}>
+              <span className={`font-display absolute left-0 top-3 text-sm text-muted-foreground ${i === 0 ? "" : i === N - 1 ? "-translate-x-full" : "-translate-x-1/2"} ${i % 2 ? "max-md:hidden" : ""}`}>
                 {String(i + 1).padStart(2, "0")}
               </span>
             </div>

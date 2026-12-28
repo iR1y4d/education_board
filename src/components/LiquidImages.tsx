@@ -305,7 +305,7 @@ export default function LiquidImages() {
   }, []);
 
   return (
-    <section ref={root} className="liquid relative h-svh min-h-[520px] w-full overflow-hidden bg-background" aria-label="Gallery">
+    <section ref={root} className="liquid relative h-svh min-h-[520px] w-full overflow-hidden bg-background" aria-label="المعرض">
       {LIQUID_IMAGES.map((src, i) => (
         <img
           key={i}
