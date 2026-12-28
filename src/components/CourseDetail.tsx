@@ -93,19 +93,19 @@ export default function CourseDetail({ index, getRect, onClosed }: Props) {
           <Line className="font-display text-xl text-muted-foreground">بإرشاد مساعدك في فيلورا.</Line>
           <Line className="pt-3 pb-1"><Button className="px-10 py-4">ابدأ رحلتك</Button></Line>
         </div>
-        <svg viewBox="0 0 474 900" className="h-[46svh] w-[calc(46svh*474/900)] shrink-0 md:h-[78svh] md:w-[calc(78svh*474/900)]" aria-hidden="true">
+        <svg viewBox="0 0 600 900" className="h-[46svh] w-[calc(46svh*600/900)] shrink-0 md:h-[78svh] md:w-[calc(78svh*600/900)]" aria-hidden="true">
           <defs>
             <filter id="inkFilter" x="-30%" y="-30%" width="160%" height="160%">
               <feTurbulence type="fractalNoise" baseFrequency=".011" numOctaves="3" seed="7" result="noise" />
               <feDisplacementMap in="SourceGraphic" in2="noise" scale="120" xChannelSelector="R" yChannelSelector="G" />
             </filter>
-            <mask id="inkMask" maskUnits="userSpaceOnUse" x="0" y="0" width="474" height="900">
+            <mask id="inkMask" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="900">
               <g filter="url(#inkFilter)">
                 {BLOTS.map(([cx, cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="0" fill="#fff" />)}
               </g>
             </mask>
           </defs>
-          <image href={COURSE_IMAGES[index]} width="474" height="900" preserveAspectRatio="xMidYMid slice" mask="url(#inkMask)" />
+          <image href={COURSE_IMAGES[index]} width="600" height="900" preserveAspectRatio="xMidYMid slice" mask="url(#inkMask)" />
         </svg>
       </div>
     </div>,

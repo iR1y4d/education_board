@@ -63,7 +63,7 @@ export default function CourseShelf() {
       W = st.clientWidth;
       H = probe.current!.offsetHeight;
       ws = (H * 142) / 840;
-      d = (H * 474) / 900;
+      d = (H * 600) / 900;
       gap = H * 0.035;
       U = H * (W < 768 ? 1.05 : 1.3);
       XS = [0];
@@ -240,7 +240,7 @@ export default function CourseShelf() {
               const i = v % N;
               const c = COURSES[i];
               const ws = "calc(var(--H) * 142 / 840)";
-              const d = "calc(var(--H) * 474 / 900)";
+              const d = "calc(var(--H) * 600 / 900)";
               return (
                 <div key={v} ref={(el) => { tapes.current[v] = el; }} className="tape" style={{ visibility: "hidden" }} onClick={() => api.current.click(v)}>
                   <div

@@ -101,9 +101,14 @@ body { font-family: var(--font-body); -webkit-font-smoothing: antialiased; overf
   from { opacity: 0; transform: translateY(24px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes man-rise {
+  from { opacity: 0; transform: translateY(48px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .animate-fade-rise { animation: fade-rise 0.8s ease-out both; }
 .animate-fade-rise-delay { animation: fade-rise 0.8s ease-out 0.2s both; }
 .animate-fade-rise-delay-2 { animation: fade-rise 0.8s ease-out 0.4s both; }
+.animate-man-rise { animation: man-rise 1s var(--ease) 0.25s both; }
 
 /* ───────── Section 2: scroll film ───────── */
 .film-stage { --u: min(calc(100vw / 1440), calc(100svh / 900)); }
