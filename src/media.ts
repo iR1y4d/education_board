@@ -13,7 +13,9 @@ const pexels = (id: number, w = 800, h = 1200) =>
 export const HERO_VIDEO = `${CDN}/hf_20260314_131748_f2ca2a28-fed7-44c8-b9a9-bd9acdd5ec31.mp4`;
 
 /* Section 2: scroll-driven video + the still shown while it loads */
-export const SCROLL_VIDEO = `${CDN}/hf_20261216_075950_92b83b6a-b2f5-4cc9-8670-b633e9ff612d.mp4`;
+// Old scroll video (to revert, uncomment the line below and comment/remove the test line):
+// export const SCROLL_VIDEO = `${CDN}/hf_20261216_075950_92b83b6a-b2f5-4cc9-8670-b633e9ff612d.mp4`;
+export const SCROLL_VIDEO = "https://raw.githubusercontent.com/iR1y4d/education_board/refs/heads/main/20261228_013125_UTC_0.mp4";
 export const SCROLL_POSTER = proxy("hf_20261216_073007_fd088ed5-20f7-442a-bb2f-c7918a9896ce.png", 1920);
 export const PLAN_IMAGES = [pexels(8199556, 500, 400), pexels(6256067, 500, 400), pexels(35531445, 500, 400)];
 
