@@ -9,14 +9,14 @@ const serif = { fontFamily: "var(--font-display)" };
 
 export default function Hero() {
   return (
-    <section className="sticky top-0 flex min-h-svh w-full flex-col overflow-hidden bg-background">
+    <section className="sticky top-0 flex min-h-svh h-svh w-full flex-col overflow-hidden bg-background">
       {/* <video className="absolute inset-0 z-0 h-full w-full object-cover" src={HERO_VIDEO} autoPlay loop muted playsInline /> */}
       <img className="absolute inset-0 z-0 h-full w-full object-cover" src={heroBg} alt="" />
       {/* <img className="absolute inset-0 z-0 h-full w-full object-cover" src={heroBg} alt="" /> */}
       <img className="absolute inset-0 z-0 h-full w-full object-cover" src={bgEmpty} alt="" />
       <div className="pointer-events-none absolute bottom-0 left-1/2 z-[1] -translate-x-1/2 md:left-[4%] md:translate-x-0">
         <img
-          className="animate-man-rise h-[48svh] w-auto max-w-[92vw] select-none object-contain object-bottom sm:h-[58svh] md:h-[70svh] lg:h-[70svh]"
+          className="animate-man-rise h-[48svh] w-auto max-w-[92vw] selecsft-none object-contain object-bottom sm:h-[58svh] md:h-[70svh] lg:h-[70svh]"
           src={bgMan}
           alt=""
         />
