@@ -52,9 +52,13 @@ uniform float brainAlpha, studentAlpha, inside, scale, liquidPower;
 out vec4 o;
 
 vec4 photo(sampler2D t, vec4 rc, vec2 q, vec2 dx, vec2 dy){
-  vec2 uv = (q - rc.xy) / rc.zw;
-  vec4 c = textureGrad(t, uv, dx / rc.zw, dy / rc.zw);
-  vec2 aa = max(abs(dx) + abs(dy), vec2(1e-4));
+  vec2 safeSize = max(rc.zw, vec2(1.));
+  vec2 uv = (q - rc.xy) / safeSize;
+  vec2 cdx = clamp(dx, vec2(-2.), vec2(2.));
+  vec2 cdy = clamp(dy, vec2(-2.), vec2(2.));
+  vec4 c = textureGrad(t, uv, cdx / safeSize, cdy / safeSize);
+  // Clamp aa so ripples or mobile driver spikes can never fade the image alpha down
+  vec2 aa = clamp(abs(dx) + abs(dy), vec2(1e-4), vec2(2.));
   vec2 e = clamp(min(q - rc.xy, rc.xy + rc.zw - q) / aa + .5, 0., 1.);
   return c * e.x * e.y;
 }
@@ -63,7 +67,7 @@ void main(){
   vec3 bg = vec3(0.9333); // #EEEEEE primary background
   vec2 f = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) / res;
   vec2 pos = f * view;
-  float v = texture(field, vec2(f.x, 1. - f.y)).r;
+  float v = clamp(texture(field, vec2(f.x, 1. - f.y)).r, 0., 1.);
   float t = 6.2831853 * v;
   // Liquid distortion is strictly multiplied by liquidPower (1 only in slide 2, 0 elsewhere)
   vec2 q = pos + vec2(sin(t), cos(t)) * v * 150. * scale * liquidPower;
@@ -108,12 +112,17 @@ const DISTRACTION_POINTS = [
 ];
 
 function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
-  const gl = canvas.getContext("webgl2", { alpha: false, premultipliedAlpha: true, antialias: false });
-  if (!gl) return null;
-  if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) return null;
+  const gl = canvas.getContext("webgl2", {
+    alpha: false,
+    premultipliedAlpha: true,
+    antialias: false,
+    preserveDrawingBuffer: true,
+  });
+  if (!gl || gl.isContextLost()) return null;
 
   const program = (vs: string, fs: string) => {
     const p = gl.createProgram()!;
+    const shaders: WebGLShader[] = [];
     for (const [type, src] of [
       [gl.VERTEX_SHADER, vs],
       [gl.FRAGMENT_SHADER, fs],
@@ -121,15 +130,29 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
       gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(s) ?? "shader compile error";
+        gl.deleteShader(s);
+        shaders.forEach((sh) => gl.deleteShader(sh));
+        gl.deleteProgram(p);
+        throw new Error(log);
+      }
       gl.attachShader(p, s);
+      shaders.push(s);
     }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "link");
+    shaders.forEach((sh) => gl.deleteShader(sh));
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      const log = gl.getProgramInfoLog(p) ?? "link";
+      gl.deleteProgram(p);
+      throw new Error(log);
+    }
     return p;
   };
   const field = program(FIELD_VS, FIELD_FS);
   const scene = program(SCENE_VS, SCENE_FS);
   const U = (n: string) => gl.getUniformLocation(scene, n);
+  const fieldResLoc = gl.getUniformLocation(field, "res");
 
   const data = new Float32Array(MAX_RIPPLES * 5);
   const vao = gl.createVertexArray();
@@ -143,6 +166,7 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
   gl.enableVertexAttribArray(1);
   gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 16);
   gl.vertexAttribDivisor(1, 1);
+  const emptyVao = gl.createVertexArray();
 
   const texture = () => {
     const t = gl.createTexture()!;
@@ -151,22 +175,36 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   };
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  // Clear any prior GL error before uploading textures
+  while (gl.getError() !== gl.NO_ERROR) {}
   const textures = images.map((img) => {
     const t = texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (gl.getError() === gl.NO_ERROR) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    } else {
+      // Fallback for mobile drivers that glitch on NPOT mipmaps
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     return t;
   });
 
+  // Use universally supported RGBA8 for the ripple field so mobile GPUs never hit
+  // R16F/HALF_FLOAT incomplete-FBO or stale GPU memory bugs across page reloads.
   const fieldTex = texture();
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   const fbo = gl.createFramebuffer();
   let fw = 0;
   let fh = 0;
+  let fboOk = false;
 
-  return (
+  const render = (
     ripples: Ripple[],
     now: number,
     brain: Box,
@@ -174,10 +212,11 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
     inside: number,
     scale: number,
     liquidPower: number,
-  ) => {
+  ): boolean => {
+    if (gl.isContextLost()) return false;
     const vw = canvas.clientWidth;
     const vh = canvas.clientHeight;
-    if (!vw || !vh) return;
+    if (!vw || !vh) return false;
     const dpr = Math.min(window.devicePixelRatio || 1, 2, 3000 / vw);
     const cw = Math.round(vw * dpr);
     const ch = Math.round(vh * dpr);
@@ -192,14 +231,18 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
     if (w !== fw || h !== fh) {
       fw = w;
       fh = h;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.HALF_FLOAT, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
+      fboOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
     // Pass 1: ripple field (viewport-relative coords)
     let n = 0;
-    if (liquidPower > 0.001) {
+    if (fboOk && liquidPower > 0.001) {
       for (const r of ripples) {
         const t = (now - r.born) / 1000;
         if (t < 0) continue;
@@ -221,9 +264,9 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (n) {
+    if (fboOk && n) {
       gl.useProgram(field);
-      gl.uniform2f(gl.getUniformLocation(field, "res"), vw, vh);
+      gl.uniform2f(fieldResLoc, vw, vh);
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 5);
@@ -237,6 +280,7 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, cw, ch);
     gl.useProgram(scene);
+    gl.bindVertexArray(emptyVao);
     [fieldTex, ...textures].forEach((t, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -252,9 +296,23 @@ function createGL(canvas: HTMLCanvasElement, images: HTMLImageElement[]) {
     gl.uniform1f(U("studentAlpha"), student.a);
     gl.uniform1f(U("inside"), inside);
     gl.uniform1f(U("scale"), scale);
-    gl.uniform1f(U("liquidPower"), liquidPower);
+    gl.uniform1f(U("liquidPower"), fboOk ? liquidPower : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
   };
+
+  const dispose = () => {
+    if (gl.isContextLost()) return;
+    [fieldTex, ...textures].forEach((t) => gl.deleteTexture(t));
+    gl.deleteFramebuffer(fbo);
+    gl.deleteBuffer(buf);
+    gl.deleteVertexArray(vao);
+    gl.deleteVertexArray(emptyVao);
+    gl.deleteProgram(field);
+    gl.deleteProgram(scene);
+  };
+
+  return { render, dispose, isLost: () => gl.isContextLost() };
 }
 
 export default function LiquidImages() {
@@ -279,7 +337,7 @@ export default function LiquidImages() {
     const studentEl = student.current!;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    let draw: ReturnType<typeof createGL> = null;
+    let glCtx: ReturnType<typeof createGL> = null;
     let ripples: Ripple[] = [];
     let raf = 0;
     let last = 0;
@@ -288,6 +346,7 @@ export default function LiquidImages() {
     let scale = 1;
     let inView = false;
     let sweptSlide2 = false;
+    let hasPainted = false;
     let dead = false;
 
     const schedule = () => {
@@ -295,7 +354,7 @@ export default function LiquidImages() {
     };
 
     const addRipple = (x: number, y: number, size = scale, power = 1, born = performance.now()) => {
-      if (reduced.matches || !draw) return;
+      if (reduced.matches || !glCtx) return;
       angle += 2.4;
       ripples.push({ x, y, born, angle, size, power });
       if (ripples.length > MAX_RIPPLES) ripples.shift();
@@ -361,7 +420,7 @@ export default function LiquidImages() {
     };
 
     const triggerSlide2Sweep = (b: Box) => {
-      if (reduced.matches || !draw) return;
+      if (reduced.matches || !glCtx) return;
       const now = performance.now();
       for (let i = 0; i <= 50; i++) {
         const p = i / 50;
@@ -391,7 +450,7 @@ export default function LiquidImages() {
 
       // Trigger one wave when arriving on slide 2 (where the brain represents distraction)
       const onSlide2 = Math.abs(progress - 1) < 0.28;
-      if (onSlide2 && !sweptSlide2 && draw) {
+      if (onSlide2 && !sweptSlide2 && glCtx) {
         sweptSlide2 = true;
         triggerSlide2Sweep(s.brain);
       } else if (Math.abs(progress - 1) > 0.55) {
@@ -400,11 +459,44 @@ export default function LiquidImages() {
       }
 
       ripples = ripples.filter((r) => now - r.born < 2600);
-      draw?.(ripples, now, s.brain, s.student, s.inside, scale, s.liquidPower);
+      if (glCtx) {
+        const painted = glCtx.render(ripples, now, s.brain, s.student, s.inside, scale, s.liquidPower);
+        if (painted && !hasPainted) {
+          hasPainted = true;
+          setGlReady(true);
+        }
+      }
 
       if ((ripples.length && s.liquidPower > 0.001) || moving) schedule();
       else last = 0;
     };
+
+    const initGL = () => {
+      if (dead || glCtx) return;
+      if (!brainEl.complete || !brainEl.naturalWidth || !studentEl.complete || !studentEl.naturalWidth) return;
+      try {
+        glCtx = createGL(cv, [brainEl, studentEl]);
+      } catch (err) {
+        console.warn(err);
+      }
+      if (!glCtx) return;
+      // Show the canvas element first so clientWidth/clientHeight are non-zero when rendering,
+      // but keep fallback images visible until the first valid WebGL frame actually paints.
+      cv.style.display = "block";
+      schedule();
+    };
+
+    const waitImage = (img: HTMLImageElement) =>
+      new Promise<void>((resolve, reject) => {
+        const ready = () =>
+          img.naturalWidth > 0 ? resolve() : reject(new Error("image failed"));
+        if (img.complete) {
+          ready();
+          return;
+        }
+        img.addEventListener("load", ready, { once: true });
+        img.addEventListener("error", () => reject(new Error("image failed")), { once: true });
+      });
 
     // Pointer and touch ripples — strictly limited to slide 2
     let px = -99;
@@ -428,9 +520,31 @@ export default function LiquidImages() {
     };
     const onLost = (e: Event) => {
       e.preventDefault();
-      draw = null;
+      glCtx = null;
       ripples = [];
+      hasPainted = false;
+      cv.style.display = "none";
       setGlReady(false);
+    };
+    const onRestored = () => {
+      if (dead) return;
+      initGL();
+    };
+    const onVisible = () => {
+      if (dead || document.visibilityState === "hidden") return;
+      if (glCtx?.isLost()) {
+        glCtx = null;
+        hasPainted = false;
+        cv.style.display = "none";
+        setGlReady(false);
+        initGL();
+        return;
+      }
+      schedule();
+    };
+    const onPageShow = () => {
+      if (dead) return;
+      onVisible();
     };
 
     const io = new IntersectionObserver(([e]) => {
@@ -453,19 +567,21 @@ export default function LiquidImages() {
     window.addEventListener("touchmove", onTouch, { passive: true });
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisible);
     cv.addEventListener("webglcontextlost", onLost);
+    cv.addEventListener("webglcontextrestored", onRestored);
 
-    Promise.all([brainEl.decode(), studentEl.decode()])
+    Promise.all([waitImage(brainEl), waitImage(studentEl)])
+      .then(() =>
+        Promise.all([
+          brainEl.decode?.().catch(() => {}) ?? Promise.resolve(),
+          studentEl.decode?.().catch(() => {}) ?? Promise.resolve(),
+        ]),
+      )
       .then(() => {
         if (dead) return;
-        try {
-          draw = createGL(cv, [brainEl, studentEl]);
-        } catch (err) {
-          console.warn(err);
-        }
-        if (!draw) return;
-        setGlReady(true);
-        schedule();
+        initGL();
       })
       .catch(() => {});
 
@@ -479,7 +595,12 @@ export default function LiquidImages() {
       window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisible);
       cv.removeEventListener("webglcontextlost", onLost);
+      cv.removeEventListener("webglcontextrestored", onRestored);
+      glCtx?.dispose();
+      glCtx = null;
     };
   }, []);
 
@@ -493,20 +614,21 @@ export default function LiquidImages() {
       {/* Sticky viewport layer holding the WebGL canvas and fallback brain */}
       <div
         ref={stage}
-        className="pointer-events-none sticky top-0 z-[1] h-svh w-full overflow-hidden bg-background"
+        className="pointer-events-none sticky top-0 z-[1] h-svh w-full overflow-hidden bg-[#EEEEEE]"
       >
         <img
           ref={brain}
           src={brainSrc}
           alt="دماغ بشري"
           draggable={false}
-          className={`absolute left-0 top-0 h-auto max-w-none origin-top-left select-none ${glReady ? "opacity-0" : "opacity-100"}`}
+          className={`absolute left-0 top-0 z-[2] h-auto max-w-none origin-top-left select-none ${glReady ? "opacity-0" : "opacity-100"}`}
           style={{ width: 0 }}
         />
         <canvas
           ref={canvas}
           aria-hidden="true"
-          className={`absolute inset-0 h-full w-full ${glReady ? "block" : "hidden"}`}
+          style={{ display: "none" }}
+          className="absolute inset-0 z-[1] h-full w-full"
         />
       </div>
 
