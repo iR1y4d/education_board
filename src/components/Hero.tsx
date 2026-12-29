@@ -22,8 +22,8 @@ export default function Hero() {
         />
       </div>
 
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 pt-36 pb-40 text-center lg:mb-100 max-md:mb-60">
-        <h1 className="animate-fade-rise max-w-7xl text-5xl font-normal leading-[1.2] text-[#011627] sm:text-7xl md:text-8xl" style={serif}>
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 pt-36 pb-100 text-center md:pb-80 max-md:pb-100 ">
+        <h1 className="animate-fade-rise max-w-7xl text-5xl font-normal leading-[1.2] text-[#011627] lg:text-7xl" style={serif}>
           خطـوة بخطـوة، <em className="not-italic text-[#313C6E]">من أول ســؤال</em>{" "}
           <em className="not-italic text-[#313C6E]">لآخــــر امتحــــان</em>
         </h1>

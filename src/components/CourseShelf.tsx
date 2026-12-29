@@ -35,7 +35,6 @@ export default function CourseShelf() {
   const title = useRef<HTMLDivElement>(null);
   const motto = useRef<HTMLDivElement>(null);
   const meta = useRef<HTMLDivElement>(null);
-  const dot = useRef<HTMLSpanElement>(null);
   const api = useRef({ go: (_i: number) => {}, step: (_d: number) => {}, click: (_v: number) => {} });
   const [detail, setDetail] = useState<number | null>(null);
   const detailRef = useRef<number | null>(null);
@@ -53,7 +52,7 @@ export default function CourseShelf() {
     let s = START + N, active = -1, raf = 0, last = 0;
     let H = 400, W = 1200, ws = 70, d = 210, gap = 14, U = 520;
     let XS: number[] = [0];
-    let target = START, dotIndex = START;
+    let target = START;
     let mx = 0, my = 0, tiltX = 0, tiltY = 0;
     let drag: { x: number; y: number; T: number; moved: boolean } | null = null;
     let justDragged = false;
@@ -106,12 +105,6 @@ export default function CourseShelf() {
         active = idx;
       }
 
-      /* timeline dot */
-      const f = mod(s, N);
-      const goal = f > N - 1 ? (f - (N - 1) < 0.5 ? N - 1 : 0) : f;
-      dotIndex = Math.abs(goal - dotIndex) > 4 ? goal : dotIndex + (goal - dotIndex) * ease(14);
-      dot.current!.style.left = `${(dotIndex / (N - 1)) * 100}%`;
-
       /* cover tilt */
       const box = st.getBoundingClientRect();
       const cy = box.top + box.height * (W < 768 ? 0.56 : 0.55);
@@ -152,14 +145,14 @@ export default function CourseShelf() {
 
     /* 3D-rotated faces are unreliable to hit-test, so the front cover is detected by position */
     const onClick = (e: MouseEvent) => {
-      if (justDragged || (e.target as HTMLElement).closest("button, .tape, [data-timeline]")) return;
+      if (justDragged || (e.target as HTMLElement).closest("button, .tape")) return;
       const box = st.getBoundingClientRect();
       const cy = box.top + box.height * (W < 768 ? 0.56 : 0.55);
       if (Math.abs(e.clientX - box.left - W / 2) < 0.52 * d && Math.abs(e.clientY - cy) < 0.52 * H) setDetail(mod(Math.round(s), N));
     };
     const onDown = (e: PointerEvent) => {
       justDragged = false;
-      if (e.button === 0 && !(e.target as HTMLElement).closest("button, [data-timeline]")) {
+      if (e.button === 0 && !(e.target as HTMLElement).closest("button")) {
         drag = { x: e.clientX, y: e.clientY, T: target, moved: false };
       }
     };
@@ -226,15 +219,13 @@ export default function CourseShelf() {
     <section ref={root} className="shelf-section relative h-svh bg-background" aria-label="الدورات">
       <div ref={stage} className="relative h-full w-full touch-pan-y select-none overflow-hidden">
         <div ref={probe} className="invisible absolute h-[var(--H)] w-0" />
-        <div aria-hidden="true" className="halftone left-[2.4vw] top-[20vh]">تعلّم</div>
-        <div aria-hidden="true" className="halftone right-[2.4vw] top-[16vh]">تطوّر</div>
 
         {/* Section headline & description */}
         <header className="pointer-events-none absolute inset-x-0 top-[clamp(74px,10svh,102px)] z-20 mx-auto max-w-4xl px-6 text-center">
           <h2 className="font-display text-[clamp(36px,min(5.2vw,6.8vh),68px)] leading-[1.15] text-foreground">
             اختر منهجك الدراسي
           </h2>
-          <p className="mx-auto mt-3 max-w-3xl text-[clamp(15px,1.45vw,21px)] leading-relaxed text-foreground/85">
+          <p className="mx-auto mt-3 max-w-3xl text-[clamp(15px,1.45vw,21px)] leading-relaxed text-muted-foreground">
             شروحاتنا مبنية طبقاً للمناهج الدراسية الليبية والعالمية، بخطواتٍ واضحة تناسب كل مستوى. ونقدّم لك أيضاً حلولاً مفصّلة لأصعب أسئلة الامتحانات النهائية للشهادتين.
           </p>
         </header>
@@ -296,27 +287,6 @@ export default function CourseShelf() {
             </svg>
           </button>
         ))}
-
-        {/* timeline */}
-        <div
-          data-timeline
-          className="absolute inset-x-4 bottom-5 z-20 h-10 cursor-pointer md:inset-x-9"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            api.current.go(Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * (N - 1)));
-          }}
-        >
-          <i className="absolute inset-x-0 top-3 h-px bg-foreground/60" />
-          {COURSES.map((c, i) => (
-            <div key={c.title} className="absolute top-3" style={{ left: `${(i / (N - 1)) * 100}%` }}>
-              <i className="absolute -top-1.5 h-[13px] w-px bg-foreground/70" />
-              <span className={`font-display absolute left-0 top-3 text-sm text-muted-foreground ${i === 0 ? "" : i === N - 1 ? "-translate-x-full" : "-translate-x-1/2"} ${i % 2 ? "max-md:hidden" : ""}`}>
-                {String(i + 1).padStart(2, "0")}
-              </span>
-            </div>
-          ))}
-          <span ref={dot} className="absolute top-3 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground" />
-        </div>
       </div>
       {detail !== null && <CourseDetail index={detail} getRect={getRect} onClosed={() => setDetail(null)} />}
     </section>
